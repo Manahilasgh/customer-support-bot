@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Widget demo</title>
+  <style>body{font-family:system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 16px;line-height:1.6}</style>
+</head>
+<body>
+  <h1>Demo customer website</h1>
+  <p>This page pretends to be a customer's site, so you can try the widget locally.
+     Add <code>?bot=YOUR_PUBLIC_ID</code> to the address, then use the chat bubble in the corner.</p>
+  <p id="note"></p>
+  <script>
+    var bot = new URLSearchParams(location.search).get('bot');
+    if (bot) {
+      var s = document.createElement('script');
+      s.src = '/widget.js';
+      s.setAttribute('data-bot-id', bot);
+      document.body.appendChild(s);
+    } else {
+      document.getElementById('note').textContent = 'No ?bot= given in the address.';
+    }
+  </script>
+</body>
+</html>
