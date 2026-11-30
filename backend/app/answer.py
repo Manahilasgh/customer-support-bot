@@ -10,6 +10,7 @@ import re
 from . import repo
 from .embeddings import embed_query
 from .llm import chat_complete, usage_var
+from .smalltalk import smalltalk_reply
 
 log = logging.getLogger(__name__)
 
@@ -95,24 +96,28 @@ async def _standalone_question(question: str, history: list, llm_fn) -> tuple[st
 
 
 def strip_unsupported_code(answer: str, context: str) -> tuple[str, int]:
-    """Remove code blocks whose lines mostly do not appear in the source text (the model made them up)."""
-    flat = lambda s: re.sub(r"\s+", " ", s).strip()
-    ctx = flat(context)
+    """Remove code blocks whose lines mostly do not appear in the source text (the model made them up).
+    Spacing and quote style are ignored, so `skip : skip + limit` and `skip: skip+limit` count as the same."""
+    squash = lambda t: re.sub(r"\s+", "", t).replace("'", '"')
+    ctx = squash(context)
     parts = answer.split("```")
     kept, removed = [], 0
     for i, part in enumerate(parts):
         if i % 2 == 0:
             kept.append(part)
             continue
-        first, _, rest = part.partition("\n")
-        body = rest if re.fullmatch(r"[A-Za-z0-9_+#-]*\s*", first) and _ else part
-        lines = [flat(ln) for ln in body.split("\n") if len(flat(ln)) >= 6]
+        first, sep, rest = part.partition("\n")
+        body = rest if sep and re.fullmatch(r"[A-Za-z0-9_+#-]*\s*", first) else part
+        lines = [squash(ln) for ln in body.split("\n") if len(squash(ln)) >= 6]
         supported = sum(1 for ln in lines if ln in ctx)
         closed = i < len(parts) - 1
         if not lines or supported / len(lines) >= 0.8:
             kept.append("```" + part + ("```" if closed else ""))
         else:
             removed += 1
+            before = kept[-1].rstrip().split("\n")     # drop a lead-in such as "Example:" that pointed at the block
+            if before and before[-1].rstrip().endswith(":") and len(before[-1]) <= 60:
+                kept[-1] = "\n".join(before[:-1]) + "\n"
     return re.sub(r"\n{3,}", "\n\n", "".join(kept)).strip(), removed
 
 
@@ -137,6 +142,12 @@ async def answer_question(
     bot = await repo.get_bot(pool, tenant_id, bot_id)
     if bot is None:
         raise PermissionError("bot does not belong to this tenant")
+
+    chat_reply = smalltalk_reply(question)
+    if chat_reply:                                   # "hi", "thanks": answered without search or model call
+        return {"answer": chat_reply, "answered": True, "sources": [], "best_score": 0.0, "reason": "smalltalk",
+                "context": [], "usage": None, "question_used": question, "code_removed": 0, "context_text": "",
+                "rewrite_status": "not_needed"}
 
     usage = None
     standalone = question

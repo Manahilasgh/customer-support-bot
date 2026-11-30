@@ -30,7 +30,7 @@ def test_eval_file_is_valid():
     cases = json.load(open("eval/fastapi.json", encoding="utf-8"))
     assert len(cases) >= 28
     for c in cases:
-        assert c["type"] in ("answerable", "unanswerable", "attack", "rewrite")
+        assert c["type"] in ("answerable", "unanswerable", "attack", "rewrite", "smalltalk")
         assert c["type"] != "answerable" or c["expect_url"]
 
 
@@ -52,3 +52,9 @@ def test_rewrite_case_checks_what_was_searched():
     assert judge(case, {"question_used": "What are the requirements of FastAPI?"})
     assert not judge(case, {"question_used": "What are the requirements of requiring a path parameter?"})
     assert not judge(case, {"question_used": "What are the requirements?"})
+
+
+def test_smalltalk_case_needs_a_friendly_reply_not_an_unanswered_flag():
+    case = {"type": "smalltalk"}
+    assert judge(case, {"answered": True, "reason": "smalltalk"})
+    assert not judge(case, {"answered": False, "reason": "low_score"})

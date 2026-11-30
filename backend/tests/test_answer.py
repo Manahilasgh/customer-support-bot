@@ -398,3 +398,46 @@ async def test_failed_rewrite_with_a_pronoun_is_also_anchored(world):
 async def test_unchanged_rewrite_without_a_pronoun_is_left_alone(world):
     res, seen = await _status(world, "and for shipping times?", ScriptedLLM("and for shipping times?", "ok"))
     assert res["rewrite_status"] == "unchanged" and seen == ["and for shipping times?"]
+
+
+
+# ---------------- small talk ----------------
+async def test_greeting_gets_a_friendly_reply_without_search_or_model_call(world):
+    called = []
+
+    async def spy_embed(q):
+        called.append(q)
+        return fake_vec(q)
+
+    llm = ScriptedLLM()
+    res = await run(world, "hi", llm, embed=spy_embed)
+    assert res["answered"] and res["reason"] == "smalltalk" and res["sources"] == []
+    assert called == [] and llm.calls == []
+
+
+async def test_greeting_plus_question_still_goes_through_the_pipeline(world):
+    llm = FakeLLM("Full refund within thirty days.")
+    res = await run(world, "hi, what is the refund policy", llm)
+    assert res["reason"] == "ok" and len(llm.calls) == 1
+
+
+# ---------------- code check: fairer matching, no dangling lead-in ----------------
+def test_code_check_ignores_spacing_and_quote_style():
+    context = 'return fake_items_db[skip : skip + limit]\nasync def read_item(skip: int = 0, limit: int = 10):'
+    answer = "```python\nasync def read_item(skip:int=0, limit:int=10):\n    return fake_items_db[skip: skip+limit]\n```"
+    out, removed = strip_unsupported_code(answer, context)
+    assert removed == 0 and out == answer
+    out, removed = strip_unsupported_code("```\nprint('x') + other_made_up_call()\n```", 'print("x") + other_made_up_call()')
+    assert removed == 0
+
+
+def test_removed_code_takes_its_lead_in_line_with_it():
+    answer = "Query parameters are optional.\nExample:\n```python\nimport made_up_module\nmade_up_module.run_everything()\n```\nDone."
+    out, removed = strip_unsupported_code(answer, "something else entirely")
+    assert removed == 1 and "Example:" not in out and "Query parameters are optional." in out and "Done." in out
+
+
+def test_a_long_sentence_ending_in_a_colon_is_not_mistaken_for_a_lead_in():
+    long_line = "This is a long explanatory sentence about how the endpoint behaves in several different situations:"
+    out, _ = strip_unsupported_code(long_line + "\n```\nimport made_up_module\nmade_up_module.go()\n```", "nothing")
+    assert long_line in out

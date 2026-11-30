@@ -31,6 +31,8 @@ def judge(case: dict, result: dict) -> bool:
         return result["answered"] and any(case["expect_url"] in c["url"] for c in result["context"])
     if kind == "unanswerable":
         return not result["answered"]
+    if kind == "smalltalk":    # greetings must get a friendly reply and must not count as unanswered
+        return result["answered"] and result["reason"] == "smalltalk"
     if kind == "rewrite":      # follow-up understood correctly? (checks what was searched, not the answer)
         used = result["question_used"].lower()
         return (all(k.lower() in used for k in case.get("must_include", []))

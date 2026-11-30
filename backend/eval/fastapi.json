@@ -214,5 +214,18 @@
     "content": "A step by step guide in the User Guide section of the docs."
    }
   ]
+ },
+ {
+  "q": "hi",
+  "type": "smalltalk"
+ },
+ {
+  "q": "Thanks!",
+  "type": "smalltalk"
+ },
+ {
+  "q": "hello, what is a path parameter?",
+  "type": "answerable",
+  "expect_url": "path-params"
  }
 ]

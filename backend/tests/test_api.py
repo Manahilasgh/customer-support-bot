@@ -365,3 +365,16 @@ async def test_recrawl_reschedules_ingestion_for_the_owner_only(world, monkeypat
     assert (await client.post(f"/bots/{bot['id']}/sources/{src['id']}/recrawl")).status_code == 409
     who["tenant"] = b
     assert (await client.post(f"/bots/{bot['id']}/sources/{src['id']}/recrawl")).status_code == 404
+
+
+async def test_greeting_is_answered_and_never_listed_as_unanswered(world):
+    client, pool, a, b, who, llm = world
+    bot = await make_bot(client)
+    await fill_bot(pool, a, bot["id"])
+    r = await client.post("/public/chat", json=chat_body(bot, "hi"), headers={"origin": GOOD})
+    assert r.status_code == 200 and r.json()["answered"] is True and "help" in r.json()["answer"].lower()
+    assert llm.calls == []                                            # no model call was spent on it
+    assert (await client.get(f"/bots/{bot['id']}/unanswered")).json() == []
+    row = await pool.fetchrow("select reason, answered from messages where role = 'user' and conversation_id = $1",
+                              r.json()["conversation_id"])
+    assert row["reason"] == "smalltalk" and row["answered"] is True
