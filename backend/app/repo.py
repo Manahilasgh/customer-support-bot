@@ -244,8 +244,14 @@ async def list_unanswered(pool, tenant_id: str, bot_id: str, limit: int = 50):
         """
         select m.content as question, m.reason, m.best_score, m.created_at, m.conversation_id
         from messages m join conversations c on c.id = m.conversation_id
-        where m.tenant_id = $1 and c.bot_id = $2 and m.role = 'user' and m.answered = false
+        where m.tenant_id = $1 and c.bot_id = $2 and m.role = 'user' and m.answered = false and m.reason is distinct from 'no_knowledge'
         order by m.created_at desc limit $3
         """,
         tenant_id, bot_id, limit,
     )
+
+
+async def has_chunks(pool, tenant_id: str, bot_id: str) -> bool:
+    """Has this bot learned anything yet? (Content is stored only when a crawl finishes.)"""
+    return bool(await pool.fetchval(
+        "select exists(select 1 from chunks where tenant_id = $1 and bot_id = $2)", tenant_id, bot_id))

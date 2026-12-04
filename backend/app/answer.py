@@ -19,6 +19,7 @@ MAX_CONTEXT_CHARS = 6000
 MAX_CONTEXT_CHUNKS = 4
 MAX_HISTORY_CHARS = 300
 IDK_MARKER = "I_DONT_KNOW"
+NO_KNOWLEDGE_ANSWER = "I haven't been set up with any information yet. Please check back a little later."
 FALLBACK_ANSWER = "I'm not sure about that one. I've noted your question so the team can improve my answers."
 FOLLOWUP_WORDS = {"it", "its", "that", "this", "they", "them", "their", "those", "these", "there", "one", "ones",
                   "also", "then", "too", "same"}
@@ -143,11 +144,16 @@ async def answer_question(
     if bot is None:
         raise PermissionError("bot does not belong to this tenant")
 
-    chat_reply = smalltalk_reply(question)
-    if chat_reply:                                   # "hi", "thanks": answered without search or model call
-        return {"answer": chat_reply, "answered": True, "sources": [], "best_score": 0.0, "reason": "smalltalk",
+    def plain(answer: str, answered: bool, reason: str) -> dict:     # replies that need no search and no model call
+        return {"answer": answer, "answered": answered, "sources": [], "best_score": 0.0, "reason": reason,
                 "context": [], "usage": None, "question_used": question, "code_removed": 0, "context_text": "",
                 "rewrite_status": "not_needed"}
+
+    chat_reply = smalltalk_reply(question)
+    if chat_reply:                                   # "hi", "thanks": answered without search or model call
+        return plain(chat_reply, True, "smalltalk")
+    if not await repo.has_chunks(pool, tenant_id, bot_id):
+        return plain(NO_KNOWLEDGE_ANSWER, False, "no_knowledge")   # still reading the site, or nothing added yet
 
     usage = None
     standalone = question

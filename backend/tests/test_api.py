@@ -378,3 +378,15 @@ async def test_greeting_is_answered_and_never_listed_as_unanswered(world):
     row = await pool.fetchrow("select reason, answered from messages where role = 'user' and conversation_id = $1",
                               r.json()["conversation_id"])
     assert row["reason"] == "smalltalk" and row["answered"] is True
+
+
+async def test_questions_to_a_bot_with_no_content_are_not_listed_as_unanswered(world):
+    client, pool, a, b, who, llm = world
+    bot = await make_bot(client)                      # nothing added yet, like a crawl that is still running
+    r = await client.post("/public/chat", json=chat_body(bot, "what is fastapi"), headers={"origin": GOOD})
+    assert r.status_code == 200 and r.json()["answered"] is False and "set up" in r.json()["answer"]
+    assert llm.calls == []
+    assert (await client.get(f"/bots/{bot['id']}/unanswered")).json() == []
+    row = await pool.fetchrow("select reason from messages where role = 'user' and conversation_id = $1",
+                              r.json()["conversation_id"])
+    assert row["reason"] == "no_knowledge"

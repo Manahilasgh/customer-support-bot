@@ -441,3 +441,25 @@ def test_a_long_sentence_ending_in_a_colon_is_not_mistaken_for_a_lead_in():
     long_line = "This is a long explanatory sentence about how the endpoint behaves in several different situations:"
     out, _ = strip_unsupported_code(long_line + "\n```\nimport made_up_module\nmade_up_module.go()\n```", "nothing")
     assert long_line in out
+
+
+
+# ---------------- a bot that has not learned anything yet ----------------
+async def test_bot_without_content_says_so_and_does_not_search_or_call_the_model(world):
+    pool, a, b, bot_a, bot_b = world                 # tenant B's bot has no chunks
+    called = []
+
+    async def spy_embed(q):
+        called.append(q)
+        return fake_vec(q)
+
+    llm = ScriptedLLM()
+    res = await answer_question(pool, b, bot_b, "what is the refund policy", embed_query_fn=spy_embed, llm_fn=llm)
+    assert res["reason"] == "no_knowledge" and not res["answered"] and "set up" in res["answer"]
+    assert called == [] and llm.calls == []
+
+
+async def test_greeting_still_works_for_a_bot_without_content(world):
+    pool, a, b, bot_a, bot_b = world
+    res = await answer_question(pool, b, bot_b, "hello", embed_query_fn=fake_embed_query, llm_fn=ScriptedLLM())
+    assert res["reason"] == "smalltalk"
